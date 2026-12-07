@@ -1,0 +1,43 @@
+{
+  "short_name": "OM AI",
+  "name": "OM – AI Action Assistant",
+  "description": "Next-generation multimodal conversational AI collaborator with Nexus Live Voice, 3D CAD Assemblable Studio, and autonomous agentic workflows.",
+  "icons": [
+    {
+      "src": "assets/icons/logo.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192 512x512 any"
+    }
+  ],
+  "start_url": "./index.html",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": [
+    "productivity",
+    "utilities",
+    "developer tools"
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Ask OM by voice",
+      "short_name": "Voice",
+      "url": "./index.html?ask=Hello%20OM&voice=1"
+    },
+    {
+      "name": "New chat",
+      "short_name": "New chat",
+      "url": "./index.html"
+    }
+  ]
+}

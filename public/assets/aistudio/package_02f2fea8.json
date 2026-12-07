@@ -1,0 +1,12 @@
+{
+  "name": "om-ai-action-assistant",
+  "version": "3.0.0",
+  "description": "OM – AI Action Assistant | Think. Plan. Act. Achieve.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "echo 'Static build ready'",
+    "start": "python server.py",
+    "test": "python -m unittest discover tests"
+  }
+}

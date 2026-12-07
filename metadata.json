@@ -1,0 +1,6 @@
+{
+  "name": "OM AI Action Assistant",
+  "description": "Multimodal AI action workspace featuring conversational intelligence, Think-Plan-Act-Achieve task planning, live code sandbox, interactive 3D CAD studio, notebooks, voice mode, and data analytics.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
