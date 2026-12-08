@@ -1,0 +1,89 @@
+name: Build and Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Typecheck & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Build production bundle
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ -n "${REPO_NAME}" ] && [[ "${REPO_NAME}" != *.github.io ]]; then
+            export VITE_BASE_PATH="/${REPO_NAME}/"
+          else
+            export VITE_BASE_PATH="/"
+          fi
+          echo "Building with VITE_BASE_PATH=${VITE_BASE_PATH}"
+          npm run build
+
+      - name: Prepare GitHub Pages bundle
+        if: github.event_name != 'pull_request'
+        run: |
+          test -f dist/index.html
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
