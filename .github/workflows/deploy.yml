@@ -12,18 +12,20 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
-  group: pages
+  group: gh-pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Typecheck & Build
+    name: Typecheck, Build & Publish gh-pages
     runs-on: ubuntu-latest
+    outputs:
+      pages_build_type: ${{ steps.pages_mode.outputs.build_type }}
 
     steps:
       - name: Checkout repository
@@ -37,9 +39,9 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
+            npm ci --legacy-peer-deps --no-audit --no-fund
           else
-            npm install --no-audit --no-fund
+            npm install --legacy-peer-deps --no-audit --no-fund
           fi
 
       - name: TypeScript type check
@@ -63,20 +65,63 @@ jobs:
           touch dist/.nojekyll
           cp dist/index.html dist/404.html
 
-      - name: Configure GitHub Pages
+      - name: Publish dist to gh-pages branch
         if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf /tmp/gh-pages-deploy
+          cp -r dist /tmp/gh-pages-deploy
+          git -C /tmp/gh-pages-deploy init
+          git -C /tmp/gh-pages-deploy checkout -b gh-pages
+          git -C /tmp/gh-pages-deploy config user.name "github-actions[bot]"
+          git -C /tmp/gh-pages-deploy config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C /tmp/gh-pages-deploy add -A
+          git -C /tmp/gh-pages-deploy commit -m "chore(deploy): publish build ${GITHUB_SHA::7} to gh-pages"
+          git -C /tmp/gh-pages-deploy push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          rm -rf /tmp/gh-pages-deploy
+
+      - name: Detect GitHub Pages mode
+        id: pages_mode
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RESPONSE=$(curl -sS -w "\n%{http_code}" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" || true)
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "GitHub Pages API HTTP status: ${HTTP_CODE}"
+          if [ "${HTTP_CODE}" = "404" ]; then
+            echo "Enabling GitHub Pages from gh-pages branch..."
+            curl -sS -X POST \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" \
+              -d '{"source":{"branch":"gh-pages","path":"/"}}' >/dev/null || true
+            echo "build_type=legacy" >> "$GITHUB_OUTPUT"
+          elif echo "$BODY" | grep -q '"build_type"[[:space:]]*:[[:space:]]*"workflow"'; then
+            echo "build_type=workflow" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_type=legacy" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request' && steps.pages_mode.outputs.build_type == 'workflow'
         uses: actions/configure-pages@v5
 
       - name: Upload GitHub Pages artifact
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.pages_mode.outputs.build_type == 'workflow'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: Deploy to GitHub Pages (Actions)
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && needs.build.outputs.pages_build_type == 'workflow'
     runs-on: ubuntu-latest
 
     environment:
